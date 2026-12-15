@@ -4,7 +4,7 @@ import json
 import logging
 import time
 
-import requests
+import httpx
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_http_headers
 
@@ -62,7 +62,7 @@ async def _search_entities(
             include_external_ids=include_external_ids,
             user_agent=user_agent,
         )
-    except requests.RequestException as exc:
+    except httpx.HTTPError as exc:
         logger.warning("%s: Vector database request failed: %s", tool_name, exc)
 
     return await utils.keywordsearch(
@@ -101,7 +101,7 @@ async def search_items(query: str, lang: str = "en") -> str:
 
         try:
             results = await _search_entities(query, "item", lang, user_agent, "search_items")
-        except requests.RequestException as exc:
+        except httpx.HTTPError as exc:
             logger.warning("search_items: Wikidata request failed: %s", exc)
             return "Wikidata is currently unavailable. Please retry shortly."
         except Exception as exc:
@@ -156,7 +156,7 @@ async def search_properties(query: str, lang: str = "en", include_external_ids: 
             results = await _search_entities(
                 query, "property", lang, user_agent, "search_properties", include_external_ids
             )
-        except requests.RequestException as exc:
+        except httpx.HTTPError as exc:
             logger.warning("search_properties: Wikidata request failed: %s", exc)
             return "Wikidata is currently unavailable. Please retry shortly."
         except Exception as exc:
@@ -219,7 +219,7 @@ async def get_statements(entity_id: str, include_external_ids: bool = False, lan
                 lang=lang,
                 user_agent=user_agent,
             )
-        except requests.RequestException as exc:
+        except httpx.HTTPError as exc:
             logger.warning("get_statements: Wikidata request failed: %s", exc)
             return "Wikidata is currently unavailable. Please retry shortly."
         except Exception as exc:
@@ -298,7 +298,7 @@ async def get_statement_values(entity_id: str, property_id: str, lang: str = "en
                 lang=lang,
                 user_agent=user_agent,
             )
-        except requests.RequestException as exc:
+        except httpx.HTTPError as exc:
             logger.warning("get_statement_values: Wikidata request failed: %s", exc)
             return "Wikidata is currently unavailable. Please retry shortly."
         except Exception as exc:
@@ -371,7 +371,7 @@ async def get_instance_and_subclass_hierarchy(entity_id: str, max_depth: int = 5
 
         try:
             result = await utils.get_hierarchy_data(entity_id, max_depth, lang=lang, user_agent=user_agent)
-        except requests.RequestException as exc:
+        except httpx.HTTPError as exc:
             logger.warning("get_instance_and_subclass_hierarchy: Wikidata request failed: %s", exc)
             return "Wikidata is currently unavailable. Please retry shortly."
         except Exception as exc:
@@ -461,7 +461,7 @@ async def execute_sparql(sparql: str, K: int = 10) -> str:
         except ValueError as exc:
             logger.warning("execute_sparql: Invalid query: %s", exc)
             return str(exc)
-        except requests.RequestException as exc:
+        except httpx.HTTPError as exc:
             logger.warning("execute_sparql: Wikidata request failed: %s", exc)
             return "Wikidata is currently unavailable. Please retry shortly."
         except Exception as exc:
