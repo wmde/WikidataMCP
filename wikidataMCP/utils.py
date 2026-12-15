@@ -3,9 +3,8 @@
 import os
 import re
 
+import httpx
 import pandas as pd
-import requests
-from requests.adapters import HTTPAdapter
 
 VECTOR_SEARCH_URI = os.environ.get("VECTOR_SEARCH_URI", "https://wd-vectordb.wmcloud.org")
 TEXTIFER_URI = os.environ.get("TEXTIFER_URI", "https://wd-textify.wmcloud.org")
@@ -13,10 +12,12 @@ WD_API_URI = os.environ.get("WD_API_URI", "https://www.wikidata.org/w/api.php")
 WD_QUERY_URI = os.environ.get("WD_QUERY_URI", "https://query.wikidata.org/sparql")
 USER_AGENT = os.environ.get("USER_AGENT", "Wikidata MCP Client (embedding@wikimedia.de)")
 
-SESSION = requests.Session()
-adapter = HTTPAdapter(pool_connections=20, pool_maxsize=20)
-SESSION.mount("http://", adapter)
-SESSION.mount("https://", adapter)
+# Shared async client. Matches the previous requests.Session connection pool size
+# and keeps the unbounded timeout the Session used.
+CLIENT = httpx.AsyncClient(
+    limits=httpx.Limits(max_connections=20, max_keepalive_connections=20),
+    timeout=httpx.Timeout(None),
+)
 
 
 async def keywordsearch(query: str, type: str = "item", limit: int = 10, lang: str = "en", user_agent="") -> dict:
@@ -44,7 +45,7 @@ async def keywordsearch(query: str, type: str = "item", limit: int = 10, lang: s
         "format": "json",
         "origin": "*",
     }
-    response = SESSION.get(
+    response = await CLIENT.get(
         WD_API_URI,
         params=params,
         headers={"User-Agent": f"{USER_AGENT} ({user_agent})"},
@@ -90,7 +91,7 @@ async def vectorsearch(
     """
     id_name = "QID" if type == "item" else "PID"
 
-    response = SESSION.get(
+    response = await CLIENT.get(
         f"{VECTOR_SEARCH_URI}/{type}/query/",
         params={
             "query": query,
@@ -122,7 +123,7 @@ async def execute_sparql(sparql_query: str, K: int = 10, user_agent="") -> pd.Da
     Returns:
         pandas.DataFrame: A cleaned dataframe of the results.
     """
-    result = SESSION.get(
+    result = await CLIENT.get(
         WD_QUERY_URI,
         params={
             "query": sparql_query,
@@ -192,7 +193,7 @@ async def get_entities_labels_and_descriptions(ids, lang="en", user_agent="") ->
             "format": "json",
             "origin": "*",
         }
-        response = SESSION.get(
+        response = await CLIENT.get(
             WD_API_URI,
             params=params,
             headers={"User-Agent": f"{USER_AGENT} ({user_agent})"},
@@ -248,7 +249,7 @@ async def get_entities_triplets(
         "fallback_lang": "any",
         "format": "triplet",
     }
-    response = SESSION.get(
+    response = await CLIENT.get(
         TEXTIFER_URI,
         params=params,
         headers={"User-Agent": f"{USER_AGENT} ({user_agent})"},
@@ -302,7 +303,7 @@ async def get_triplet_values(
         "pid": ",".join(pid),
         "format": "json",
     }
-    response = SESSION.get(
+    response = await CLIENT.get(
         TEXTIFER_URI,
         params=params,
         headers={"User-Agent": f"{USER_AGENT} ({user_agent})"},
